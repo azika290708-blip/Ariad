@@ -1,0 +1,1285 @@
+
+<!DOCTYPE html>
+<html lang="ru" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ariad — Медицинский навигатор Бишкека</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            ariad: {
+              navy: '#0b2545',
+              blue: '#134074',
+              cyan: '#00b4d8',
+              light: '#f4f8fb',
+              accent: '#1d4ed8'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .ariad-thread-bg {
+      background-image: radial-gradient(circle at 85% 20%, rgba(0, 180, 216, 0.08) 0%, transparent 45%),
+                        radial-gradient(circle at 15% 80%, rgba(11, 37, 69, 0.06) 0%, transparent 40%);
+    }
+    #bishkek-map { height: 540px; width: 100%; border-radius: 1rem; z-index: 1; }
+    .custom-pin {
+      display: flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg); border: 2px solid #ffffff;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    }
+    .custom-pin-inner {
+      width: 10px; height: 10px; background: #fff; border-radius: 50%;
+      transform: rotate(45deg);
+    }
+    .chat-scroll::-webkit-scrollbar { width: 6px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="#hero" class="flex items-center gap-3 group">
+        <!-- Official Ariad Logo SVG -->
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0b2545] to-[#134074] flex items-center justify-center shadow-md group-hover:scale-105 transition">
+          <svg viewBox="0 0 100 100" class="w-7 h-7" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M50 16L24 78H36L43 60H57L64 78H76L50 16Z" fill="white"/>
+            <rect x="47" y="45" width="6" height="16" rx="1" fill="#0b2545"/>
+            <rect x="42" y="50" width="16" height="6" rx="1" fill="#0b2545"/>
+            <path d="M22 65C22 65 38 48 68 44C77 43 82 34 80 26" stroke="#00b4d8" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="80" cy="24" r="7" fill="#00b4d8"/>
+            <circle cx="80" cy="24" r="2.5" fill="#0b2545"/>
+          </svg>
+        </div>
+        <div>
+          <span class="text-xl font-extrabold tracking-tight text-[#0b2545]">ariad</span>
+          <span class="hidden sm:inline-block text-[11px] font-medium text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full ml-1.5 border border-sky-100">Бишкек</span>
+        </div>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+        <a href="#hero" class="hover:text-[#0b2545] transition">Главная</a>
+        <a href="#chatbot-section" class="hover:text-[#0b2545] transition">Медицинский чат</a>
+        <a href="#map-section" class="hover:text-[#0b2545] transition">Карта клиник</a>
+        <a href="#planner-section" class="hover:text-[#0b2545] transition">Мой планер</a>
+        <a href="#faq-section" class="hover:text-[#0b2545] transition">FAQ</a>
+        <a href="#reviews-section" class="hover:text-[#0b2545] transition">Отзывы</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <button onclick="document.getElementById('qr-modal').classList.remove('hidden')" class="border border-slate-200 hover:bg-slate-50 text-[#0b2545] text-xs font-semibold px-3 py-2 rounded-xl transition flex items-center gap-1.5">📱 QR-код</button>
+        <a href="#chatbot-section" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition">
+          Начать маршрут
+        </a>
+        <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Menu -->
+    <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-slate-100 px-4 py-3 space-y-2 text-sm font-medium text-slate-700">
+      <a href="#hero" class="block py-1.5 hover:text-blue-600">Главная</a>
+      <a href="#chatbot-section" class="block py-1.5 hover:text-blue-600">Медицинский чат</a>
+      <a href="#map-section" class="block py-1.5 hover:text-blue-600">Карта клиник</a>
+      <a href="#planner-section" class="block py-1.5 hover:text-blue-600">Мой планер</a>
+      <a href="#faq-section" class="block py-1.5 hover:text-blue-600">FAQ</a>
+      <a href="#reviews-section" class="block py-1.5 hover:text-blue-600">Отзывы</a>
+    </div>
+  </header>
+
+  <!-- HERO & CHATBOT SECTION -->
+  <section id="hero" class="ariad-thread-bg pt-8 pb-16 border-b border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-10 items-center">
+        
+        <!-- Left Brand & Ariadne Visual -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-sky-200 shadow-xs text-xs font-semibold text-[#0b2545]">
+            <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
+            Навигатор здоровья жителей Бишкека
+          </div>
+          
+          <h1 class="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0b2545] leading-tight">
+            Find your way <br/>
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-500">with Ariad</span>
+          </h1>
+          
+          <p class="text-slate-600 text-base leading-relaxed">
+            Как нить Ариадны выводит из лабиринта, мы помогаем без лишней беготни понять, к какому врачу обратиться, выбрать проверенную клинику или госпиталь в Бишкеке и организовать назначения.
+          </p>
+
+          <!-- Classical Ariadne Bust & Labyrinth Thread SVG Card -->
+          <div class="relative bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm overflow-hidden">
+            <svg viewBox="0 0 360 150" class="w-full h-36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Four-point navigation stars -->
+              <path d="M40 20L42 32L54 34L42 36L40 48L38 36L26 34L38 32L40 20Z" fill="#0b2545"/>
+              <path d="M310 15L311.5 23L319.5 24.5L311.5 26L310 34L308.5 26L300.5 24.5L308.5 23L310 15Z" fill="#00b4d8"/>
+              <!-- Labyrinth pattern lines -->
+              <path d="M180 140V105H225V125H200V115H215" stroke="#cbd5e1" stroke-width="2.5"/>
+              <path d="M240 140V95H295V130H260V110H280" stroke="#cbd5e1" stroke-width="2.5"/>
+              <path d="M310 140V100H345V135H325" stroke="#cbd5e1" stroke-width="2.5"/>
+              <!-- Classical Greek Silhouette Bust -->
+              <path d="M95 145C95 118 110 105 128 102C132 95 133 86 130 78C121 75 117 65 118 54C119 40 130 30 144 30C158 30 168 41 168 55C168 62 165 68 161 73C161 83 163 94 168 102C186 106 198 120 198 145H95Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5"/>
+              <!-- Hair bun & classical curls -->
+              <circle cx="116" cy="48" r="11" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5"/>
+              <path d="M126 36C136 32 152 33 161 42" stroke="#64748b" stroke-width="1.5" stroke-linecap="round"/>
+              <!-- Ariadne Golden/Cyan Guiding Thread + Map Pin -->
+              <path d="M25 115C75 125 145 92 225 65C265 52 288 45 292 38" stroke="#00b4d8" stroke-width="3" stroke-linecap="round"/>
+              <path d="M292 14C284.8 14 279 19.8 279 27C279 36.8 292 48 292 48C292 48 305 36.8 305 27C305 19.8 299.2 14 292 14ZM292 31.5C289.5 31.5 287.5 29.5 287.5 27C287.5 24.5 289.5 22.5 292 22.5C294.5 22.5 296.5 24.5 296.5 27C296.5 29.5 294.5 31.5 292 31.5Z" fill="#1d4ed8"/>
+            </svg>
+            <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+              <span>Не ставим диагнозы • Помогаем сориентироваться</span>
+              <span class="font-semibold text-[#0b2545]">103 / 112 — Экстренно</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Interactive AI Chatbot Card -->
+        <div id="chatbot-section" class="lg:col-span-7">
+          <div class="bg-white rounded-2xl shadow-lg border border-slate-200/90 overflow-hidden">
+            <!-- Chatbot Top Bar -->
+            <div class="bg-[#0b2545] text-white px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-400/40 flex items-center justify-center font-bold text-cyan-300">
+                  A
+                </div>
+                <div>
+                  <h2 class="font-bold text-sm sm:text-base">Медицинский навигатор Ariad</h2>
+                  <p class="text-xs text-sky-200 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    Пошаговый разбор симптомов и Patient Roadmap
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="switchChatMode('guided')" id="btn-mode-guided" class="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium transition">
+                  Навигатор Ariad
+                </button>
+                <button onclick="switchChatMode('botpress')" id="btn-mode-botpress" class="text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-sky-100 font-medium transition">
+                  AI-чат (Botpress)
+                </button>
+                <button onclick="resetChat()" title="Начать заново" class="text-xs px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white">
+                  Сброс
+                </button>
+              </div>
+            </div>
+
+            <!-- Mode 1: Guided Medical Triage & Roadmap -->
+            <div id="guided-chat-container">
+              <div id="chat-messages" class="p-5 h-[360px] overflow-y-auto space-y-4 chat-scroll bg-slate-50/60">
+                <!-- Initial Greeting -->
+                <div class="flex gap-3">
+                  <div class="w-8 h-8 rounded-full bg-[#0b2545] text-white flex items-center justify-center text-xs font-bold shrink-0">A</div>
+                  <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-4 shadow-xs max-w-[88%] text-sm text-slate-700 leading-relaxed">
+                    <p class="font-semibold text-[#0b2545] mb-1">Здравствуйте! Я Ariad — ваш медицинский навигатор.</p>
+                    <p>Я помогу вам сориентироваться, выбрать подходящего специалиста и найти медицинское учреждение в Бишкеке. Что вас беспокоит сегодня?</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Quick Symptom Category Buttons -->
+              <div id="quick-categories" class="px-5 py-3 bg-white border-t border-slate-100">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Выберите направление или опишите симптомы:</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button onclick="startScenario('headache')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/60 text-sm font-semibold text-[#0b2545] transition">
+                    <span>🧠</span> Головная боль
+                  </button>
+                  <button onclick="startScenario('cold')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/60 text-sm font-semibold text-[#0b2545] transition">
+                    <span>🌡️</span> ОРВИ и простуда
+                  </button>
+                  <button onclick="startScenario('heart')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/60 text-sm font-semibold text-[#0b2545] transition">
+                    <span>🫀</span> Сердце и сосуды
+                  </button>
+                </div>
+              </div>
+
+              <!-- Dynamic Quick Answer Chips -->
+              <div id="dynamic-options" class="hidden px-5 py-2.5 bg-sky-50/70 border-t border-sky-100 flex flex-wrap gap-2"></div>
+
+              <!-- Chat Input Form -->
+              <form id="chat-form" onsubmit="handleUserMessage(event)" class="p-3 bg-white border-t border-slate-200 flex gap-2">
+                <input
+                  type="text"
+                  id="chat-input"
+                  placeholder="Напишите, что вас беспокоит..."
+                  class="flex-1 text-sm px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
+                />
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition">
+                  Отправить
+                </button>
+              </form>
+            </div>
+
+            <!-- Mode 2: Embedded Botpress Webchat -->
+            <div id="botpress-chat-container" class="hidden h-[490px] bg-white">
+              <iframe
+                src="https://cdn.botpress.cloud/webchat/v5.0/shareable.html?configUrl=https://files.bpcontent.cloud/2026/11/03/16/20261103162232-J1PLAN7A.json"
+                class="w-full h-full border-0"
+                title="Ariad AI Botpress Chat"
+              ></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GENERATED PATIENT ROADMAP CARD (Appears after triage) -->
+      <div id="roadmap-container" class="hidden mt-10 bg-white rounded-2xl border-2 border-blue-200 shadow-md p-6 sm:p-8">
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-3 py-1 rounded-full">Индивидуальный маршрут</span>
+            <h3 class="text-xl sm:text-2xl font-extrabold text-[#0b2545] mt-2">Ваш Patient Roadmap</h3>
+          </div>
+          <button onclick="scrollToFilteredMap()" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-5 py-3 rounded-xl shadow-sm transition flex items-center gap-2">
+            <span>📍 Посмотреть клиники на карте</span>
+          </button>
+        </div>
+        <div id="roadmap-content" class="grid md:grid-cols-2 lg:grid-cols-3 gap-5 mt-6 text-sm"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE BISHKEK MAP SECTION -->
+  <section id="map-section" class="py-16 bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Навигация по городу</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-[#0b2545] mt-1">Карта медицинских учреждений Бишкека</h2>
+          <p class="text-slate-600 text-sm mt-1">Государственные больницы, национальные центры, частные клиники и лаборатории на карте города.</p>
+        </div>
+
+        <!-- Search Box -->
+        <div class="w-full md:w-80">
+          <input
+            type="text"
+            id="clinic-search"
+            oninput="filterClinics()"
+            placeholder="Поиск по названию, улице или профилю..."
+            class="w-full text-sm px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-blue-600"
+          />
+        </div>
+      </div>
+
+      <!-- Filter Pills with Color Legend -->
+      <div class="flex flex-wrap items-center gap-2.5 mb-6">
+        <button onclick="setMapCategory('all')" data-cat="all" class="map-filter-btn active px-4 py-2 rounded-xl text-xs font-semibold bg-[#0b2545] text-white transition">
+          Все учреждения (<span id="count-all">0</span>)
+        </button>
+        <button onclick="setMapCategory('private')" data-cat="private" class="map-filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-blue-600 inline-block"></span> Частные клиники
+        </button>
+        <button onclick="setMapCategory('state_hospital')" data-cat="state_hospital" class="map-filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-red-600 inline-block"></span> Гос. больницы и стационары
+        </button>
+        <button onclick="setMapCategory('state_center')" data-cat="state_center" class="map-filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> Спец. центры и поликлиники
+        </button>
+        <button onclick="setMapCategory('lab')" data-cat="lab" class="map-filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-purple-600 inline-block"></span> Лаборатории
+        </button>
+      </div>
+
+      <!-- Map + Sidebar List Grid -->
+      <div class="grid lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8">
+          <div id="bishkek-map" class="border border-slate-200 shadow-sm"></div>
+        </div>
+
+        <div class="lg:col-span-4 bg-slate-50 rounded-2xl border border-slate-200 p-4 h-[540px] flex flex-col">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+            <h3 class="font-bold text-sm text-[#0b2545]">Список учреждений</h3>
+            <span id="visible-clinics-count" class="text-xs font-semibold text-slate-500">0 найдено</span>
+          </div>
+          <div id="clinics-list" class="flex-1 overflow-y-auto space-y-3 mt-3 pr-1 chat-scroll"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MEDICAL PLANNER SECTION (2-Column Mockup Layout) -->
+  <section id="planner-section" class="py-16 bg-[#f4f8fb] border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-[#0b2545]">Мой медицинский планер</h2>
+          <p class="text-slate-600 text-sm mt-1">Храните назначения врача, следите за приёмом лекарств и не забывайте о повторных анализах.</p>
+        </div>
+        <button onclick="requestNotificationPermission()" id="notif-btn" class="self-start sm:self-auto inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-[#0b2545] border border-slate-200 text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition">
+          🔔 Включить напоминания
+        </button>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-8 items-start">
+        <!-- Left Column: Add Prescription Card -->
+        <div class="lg:col-span-5 bg-white rounded-2xl p-6 shadow-sm border border-slate-200/90 lg:sticky lg:top-24">
+          <h3 class="text-lg font-bold text-[#0b2545] flex items-center gap-2 mb-5">
+            <span class="text-blue-600 text-xl font-extrabold">+</span>
+            <span id="planner-form-title">Добавить назначение</span>
+          </h3>
+
+          <form id="planner-form" onsubmit="savePrescription(event)" class="space-y-4">
+            <input type="hidden" id="edit-id" value="" />
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Название лекарства / Витамина / Анализа</label>
+              <input
+                type="text"
+                id="med-name"
+                required
+                placeholder="Например: Магний В6 или Витамин D3"
+                class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Время приёма</label>
+                <select id="med-time" class="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-600">
+                  <option value="Утро (08:00)">Утро (08:00)</option>
+                  <option value="Обед (13:00)">Обед (13:00)</option>
+                  <option value="Вечер (20:00)">Вечер (20:00)</option>
+                  <option value="По графику">По графику</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Инструкция / Приём</label>
+                <select id="med-instruction" class="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-600">
+                  <option value="После завтрака">После завтрака</option>
+                  <option value="До завтрака">До завтрака</option>
+                  <option value="Во время еды">Во время еды</option>
+                  <option value="После обеда">После обеда</option>
+                  <option value="После ужина">После ужина</option>
+                  <option value="Независимо от еды">Независимо от еды</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Дозировка / Частота</label>
+                <input
+                  type="text"
+                  id="med-dosage"
+                  placeholder="1 таблетка, 2 раза в день"
+                  class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Срок годности упаковки</label>
+                <input
+                  type="date"
+                  id="med-expiry"
+                  class="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-600"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Когда сдать повторные анализы?</label>
+              <input
+                type="date"
+                id="med-lab-date"
+                class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div class="pt-2 flex gap-2">
+              <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-3 rounded-xl shadow-sm transition">
+                Сохранить в планер
+              </button>
+              <button type="button" id="cancel-edit-btn" onclick="cancelEditPrescription()" class="hidden px-4 py-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50">
+                Отмена
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right Column: Today's Plan Cards -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-[#0b2545] flex items-center gap-2">
+              <span>📋</span> Мой план на сегодня
+            </h3>
+            <span id="planner-stats" class="text-xs font-semibold text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200">
+              0 назначений
+            </span>
+          </div>
+
+          <div id="planner-cards-list" class="space-y-4"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ SECTION -->
+  <section id="faq-section" class="py-16 bg-white border-b border-slate-200">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-10">
+        <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Помощь и безопасность</span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-[#0b2545] mt-1">Часто задаваемые вопросы</h2>
+      </div>
+      <div id="faq-accordion" class="space-y-3"></div>
+    </div>
+  </section>
+
+  <!-- REVIEWS SECTION -->
+  <section id="reviews-section" class="py-16 bg-slate-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-[#0b2545]">Отзывы жителей Бишкека</h2>
+          <p class="text-slate-600 text-sm mt-1">Поделитесь своим опытом использования Ariad. Ваше мнение поможет сделать медицинскую навигацию удобнее.</p>
+        </div>
+        <button onclick="toggleReviewModal()" class="self-start sm:self-auto bg-[#0b2545] hover:bg-[#134074] text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition">
+          + Оставить отзыв
+        </button>
+      </div>
+
+      <!-- Review Form Box -->
+      <div id="review-form-box" class="hidden mb-8 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl">
+        <h3 class="font-bold text-base text-[#0b2545] mb-3">Новый отзыв о навигации Ariad</h3>
+        <form onsubmit="submitReview(event)" class="space-y-4">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Ваше имя или псевдоним</label>
+              <input type="text" id="rev-author" required placeholder="Например: Айбек" class="w-full text-sm px-3.5 py-2 rounded-xl border border-slate-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Оценка</label>
+              <select id="rev-rating" class="w-full text-sm px-3.5 py-2 rounded-xl border border-slate-200 bg-white">
+                <option value="5">★★★★★ (5/5)</option>
+                <option value="4">★★★★☆ (4/5)</option>
+                <option value="3">★★★☆☆ (3/5)</option>
+                <option value="2">★★☆☆☆ (2/5)</option>
+                <option value="1">★☆☆☆☆ (1/5)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Текст отзыва</label>
+            <textarea id="rev-text" rows="3" required placeholder="Расскажите, чем помог сервис..." class="w-full text-sm px-3.5 py-2 rounded-xl border border-slate-200"></textarea>
+            <p class="text-[11px] text-amber-700 mt-1">⚠️ Пожалуйста, не указывайте в отзыве личные диагнозы, номера телефонов и конфиденциальные данные.</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2 rounded-xl">Отправить</button>
+            <button type="button" onclick="toggleReviewModal()" class="text-sm text-slate-500 px-4 py-2">Отмена</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="reviews-grid" class="grid md:grid-cols-3 gap-6"></div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="bg-[#0b2545] text-slate-300 py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid md:grid-cols-3 gap-8 pb-8 border-b border-white/10">
+        <div>
+          <div class="flex items-center gap-2.5 text-white font-extrabold text-xl mb-3">
+            <span class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-cyan-300 text-sm">A</span>
+            ariad
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Медицинский навигатор для жителей Бишкека. Помогаем сориентироваться в симптомах, найти подходящую клинику и организовать назначения врача.
+          </p>
+        </div>
+
+        <div>
+          <h4 class="text-white font-bold text-sm mb-3">Разделы</h4>
+          <ul class="space-y-2 text-xs">
+            <li><a href="#chatbot-section" class="hover:text-white transition">Медицинский чат</a></li>
+            <li><a href="#map-section" class="hover:text-white transition">Карта клиник Бишкека</a></li>
+            <li><a href="#planner-section" class="hover:text-white transition">Мой планер</a></li>
+            <li><a href="#faq-section" class="hover:text-white transition">Часто задаваемые вопросы</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="text-white font-bold text-sm mb-3">Контакты и экстренная помощь</h4>
+          <p class="text-xs text-slate-400 mb-2">Instagram: <a href="https://instagram.com/ariad.med" target="_blank" class="text-cyan-400 hover:underline">@ariad.med</a></p>
+          <p class="text-xs text-rose-300 font-semibold">Экстренная помощь в КР: 103 или 112</p>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-slate-400 mt-6 leading-relaxed">
+        Дисклеймер: Ariad — информационный медицинский навигатор. Сервис не ставит диагнозы, не назначает лечение и не заменяет очную консультацию врача или экстренную медицинскую помощь.
+      </p>
+    </div>
+  </footer>
+
+  <!-- APPLICATION SCRIPT -->
+  <script>
+    // Mobile Menu Toggle
+    document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+      document.getElementById('mobile-menu').classList.toggle('hidden');
+    });
+
+    // ==========================================
+    // 1. BISHKEK CLINICS DATABASE (FROM USER DOC)
+    // ==========================================
+    const BISHKEK_CLINICS = [
+      // Государственные больницы и центры
+      { id: 1, name: "Национальный госпиталь МЗ КР", category: "state_hospital", typeLabel: "Государственная больница", address: "ул. Тоголок Молдо, 2", phone: "103", specs: "Многопрофильный стационар, неврология, терапия, хирургия", lat: 42.8772, lng: 74.5960 },
+      { id: 2, name: "Кыргызская государственная республиканская больница", category: "state_hospital", typeLabel: "Государственная больница", address: "ул. Тоголок Молдо, 1/9", phone: "+996 312 66-10-08", specs: "Стационарная и специализированная помощь", lat: 42.8758, lng: 74.5968 },
+      { id: 3, name: "Национальный хирургический центр им. М. Мамакеева", category: "state_center", typeLabel: "Специализированный центр", address: "ул. Ишембая Абдраимова, 25", phone: "+996 312 21-92-07", specs: "Экстренная и плановая хирургия", lat: 42.8519, lng: 74.5681 },
+      { id: 4, name: "Национальный центр охраны материнства и детства", category: "state_center", typeLabel: "Специализированный центр", address: "ул. Исы Ахунбаева, 190", phone: "103", specs: "Педиатрия, детская хирургия, акушерство", lat: 42.8427, lng: 74.5724 },
+      { id: 5, name: "Национальный центр кардиологии и терапии им. М. Миррахимова", category: "state_center", typeLabel: "Кардиология и терапия", address: "ул. Тоголок Молдо, 3", phone: "+996 312 62-27-64", specs: "Кардиология, аритмология, пульмонология, терапия", lat: 42.8788, lng: 74.5957 },
+      { id: 6, name: "Национальный центр онкологии и гематологии", category: "state_center", typeLabel: "Онкология и гематология", address: "ул. Исы Ахунбаева, 92 к7", phone: "103", specs: "Онкология, гематология, диагностика", lat: 42.8435, lng: 74.6185 },
+      { id: 7, name: "Городская детская клиническая больница № 3", category: "state_hospital", typeLabel: "Детская больница", address: "ул. Жусупа Абдрахманова, 136", phone: "+996 312 54-46-50", specs: "Педиатрия, неотложная детская помощь", lat: 42.8639, lng: 74.6105 },
+      { id: 8, name: "Городская клиническая больница № 4 (травматология)", category: "state_hospital", typeLabel: "Травматология и ортопедия", address: "ул. Абсамата Масалиева, 206/2", phone: "+996 312 21-16-69", specs: "Травматология, ортопедия, экстренная помощь", lat: 42.8389, lng: 74.5762 },
+      { id: 9, name: "Кыргызско-Турецкая больница дружбы", category: "state_hospital", typeLabel: "Государственная больница", address: "пр. Манаса, 15/2", phone: "+996 997 65-00-00", specs: "Кардиология, хирургия, диагностика, стационар", lat: 42.8464, lng: 74.5871 },
+
+      // Частные клиники
+      { id: 10, name: "Авиценна", category: "private", typeLabel: "Многопрофильная частная клиника", address: "ул. Жукеева-Пудовкина, 124", phone: "+996 558 39-80-53", specs: "Терапия, неврология, кардиология, УЗИ, анализы", lat: 42.8364, lng: 74.6168 },
+      { id: 11, name: "Поликлиника 312", category: "private", typeLabel: "Частная поликлиника", address: "ул. Исанова, 60", phone: "+996 559 61-16-20", specs: "Терапевт, ЛОР, невролог, УЗИ, лаборатория", lat: 42.8705, lng: 74.5912 },
+      { id: 12, name: "Медицинский центр «Элкрит»", category: "private", typeLabel: "Частный медицинский центр", address: "ул. Ахунбаева, 107", phone: "+996 550 81-27-63", specs: "Терапия, кардиология, неврология, диагностика", lat: 42.8431, lng: 74.6022 },
+      { id: 13, name: "МерсиМед", category: "private", typeLabel: "Частный медицинский центр", address: "ул. Исакеева, 18/13", phone: "+996 770 23-18-13", specs: "Семейная медицина, педиатрия, анализы", lat: 42.8522, lng: 74.6512 },
+      { id: 14, name: "Медицинский центр «Медси»", category: "private", typeLabel: "Частный медицинский центр", address: "ул. Логвиненко, 8/252", phone: "+996 998 53-93-53", specs: "Консультации специалистов, диагностика", lat: 42.8661, lng: 74.5989 },
+      { id: 15, name: "NEOMED", category: "private", typeLabel: "Частная поликлиника", address: "ул. Орозбекова, 46", phone: "+996 312 90-60-90", specs: "Неврология, терапия, кардиология, УЗИ", lat: 42.8722, lng: 74.6034 },
+      { id: 16, name: "Medi Ltd.", category: "private", typeLabel: "Частный медицинский центр", address: "ул. Суеркулова, 5/3", phone: "+996 558 39-97-91", specs: "Терапия, ЛОР, гинекология, УЗИ", lat: 42.8398, lng: 74.6143 },
+      { id: 17, name: "Vedanta Clinic", category: "private", typeLabel: "Частная медклиника", address: "пр. Манаса, 34", phone: "+996 707 10-31-03", specs: "Многопрофильная диагностика, терапия, кардиология", lat: 42.8655, lng: 74.5872 },
+      { id: 18, name: "Prime Clinic", category: "private", typeLabel: "Амбулаторная клиника", address: "ул. Боконбаева, 202", phone: "+996 777 98-89-78", specs: "Амбулаторный приём, терапевт, невролог", lat: 42.8673, lng: 74.5819 },
+      { id: 19, name: "FamilyMed Clinic", category: "private", typeLabel: "Семейная медицина", address: "ул. Ахунбаева, 95", phone: "+996 704 00-15-55", specs: "Семейный врач, педиатр, терапевт, ОРВИ", lat: 42.8432, lng: 74.6075 },
+      { id: 20, name: "Bishkekmed", category: "private", typeLabel: "Многопрофильный центр", address: "ул. К. Юдахина, 61", phone: "+996 224 00-24-82", specs: "Терапия, неврология, анализы", lat: 42.8511, lng: 74.5844 },
+      { id: 21, name: "Кортекс Хирургия", category: "private", typeLabel: "Хирургия и неврология", address: "пр. Жибек-Жолу, 224", phone: "+996 558 39-91-42", specs: "Нейрохирургия, неврология, диагностика", lat: 42.8886, lng: 74.6231 },
+      { id: 22, name: "Юрфа", category: "private", typeLabel: "Медицинская клиника", address: "ул. Медерова, 133", phone: "+996 558 39-92-79", specs: "МРТ, КТ, УЗИ, неврология, кардиология", lat: 42.8515, lng: 74.6061 },
+      { id: 23, name: "К-Мед", category: "private", typeLabel: "Медицинская клиника", address: "ул. Гагарина, 11", phone: "+996 555 69-69-66", specs: "Терапия, анализы, УЗИ", lat: 42.8475, lng: 74.5654 },
+      { id: 24, name: "Клиника репродуктивного здоровья и ВРТ", category: "private", typeLabel: "Репродуктивная медицина", address: "ул. Юнусалиева, 300", phone: "+996 312 42-80-08", specs: "Репродуктология, гинекология, УЗИ", lat: 42.8312, lng: 74.6214 },
+      { id: 25, name: "Медицинская клиника «Эксперт»", category: "private", typeLabel: "Медицинский центр", address: "ул. Койбагарова, 95", phone: "+996 772 50-34-91", specs: "Диагностика, терапия, анализы", lat: 42.8331, lng: 74.6267 },
+      { id: 26, name: "Клиника № 1", category: "private", typeLabel: "Медицинский центр", address: "пр. Манаса, 170/1", phone: "+996 706 11-99-00", specs: "Многопрофильный приём, диагностика", lat: 42.8861, lng: 74.5869 },
+      { id: 27, name: "Элдик — клиника семейной медицины", category: "private", typeLabel: "Семейная медицина", address: "бул. Молодой Гвардии, 2/1", phone: "+996 770 00-46-29", specs: "Семейный врач, терапия, педиатрия", lat: 42.8588, lng: 74.5738 },
+      { id: 28, name: "ДОК Университи Госпиталь", category: "private", typeLabel: "Медицинский госпиталь", address: "ул. Боконбаева, 144", phone: "+996 222 99-11-00", specs: "Стационар, кардиология, хирургия, диагностика", lat: 42.8675, lng: 74.5945 },
+
+      // Лаборатории (демо-точки Бишкека)
+      { id: 29, name: "Лаборатория Бонецкого (Центральный пункт)", category: "lab", typeLabel: "Лаборатория", address: "ул. Логвиненко, 20", phone: "+996 312 32-03-03", specs: "ОАК, биохимия, гормоны, ПЦР (данные требуют уточнения)", lat: 42.8689, lng: 74.5991 },
+      { id: 30, name: "Лаборатория Aqua Lab (Южные ворота)", category: "lab", typeLabel: "Лаборатория", address: "ул. Байтик Баатыра, 36", phone: "+996 707 90-90-01", specs: "Клинические анализы, ферритин, витамин D (требует уточнения)", lat: 42.8421, lng: 74.6098 }
+    ];
+
+    let map, markersLayer;
+    let currentCategory = 'all';
+
+    function getCategoryColor(cat) {
+      if (cat === 'private') return '#2563eb';       // Blue
+      if (cat === 'state_hospital') return '#dc2626'; // Red
+      if (cat === 'state_center') return '#059669';   // Green
+      if (cat === 'lab') return '#9333ea';            // Purple
+      return '#0b2545';
+    }
+
+    function initMap() {
+      map = L.map('bishkek-map').setView([42.8580, 74.5980], 13);
+      // Crisp 2GIS-like light vector-style tiles (CartoDB Positron)
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO | Ariad Bishkek',
+        maxZoom: 19
+      }).addTo(map);
+
+      markersLayer = L.layerGroup().addTo(map);
+      document.getElementById('count-all').textContent = BISHKEK_CLINICS.length;
+      renderClinics();
+    }
+
+    function setMapCategory(cat) {
+      currentCategory = cat;
+      document.querySelectorAll('.map-filter-btn').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.classList.remove('bg-slate-100', 'text-slate-700');
+          btn.classList.add('bg-[#0b2545]', 'text-white');
+        } else {
+          btn.classList.add('bg-slate-100', 'text-slate-700');
+          btn.classList.remove('bg-[#0b2545]', 'text-white');
+        }
+      });
+      renderClinics();
+    }
+
+    function filterClinics() {
+      renderClinics();
+    }
+
+    function renderClinics() {
+      const query = document.getElementById('clinic-search').value.toLowerCase().trim();
+      markersLayer.clearLayers();
+      const listEl = document.getElementById('clinics-list');
+      listEl.innerHTML = '';
+
+      const filtered = BISHKEK_CLINICS.filter(c => {
+        const matchCat = currentCategory === 'all' || c.category === currentCategory;
+        const matchQuery = !query ||
+          c.name.toLowerCase().includes(query) ||
+          c.address.toLowerCase().includes(query) ||
+          c.specs.toLowerCase().includes(query);
+        return matchCat && matchQuery;
+      });
+
+      document.getElementById('visible-clinics-count').textContent = `${filtered.length} найдено`;
+
+      filtered.forEach(c => {
+        const color = getCategoryColor(c.category);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-pin" style="background:${color};"><div class="custom-pin-inner"></div></div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 30],
+          popupAnchor: [0, -28]
+        });
+
+        const popupHtml = `
+          <div class="p-1 min-w-[220px]">
+            <span class="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full text-white mb-1" style="background:${color}">${c.typeLabel}</span>
+            <h4 class="font-bold text-sm text-slate-900">${c.name}</h4>
+            <p class="text-xs text-slate-600 mt-1">📍 ${c.address}, Бишкек</p>
+            <p class="text-xs text-slate-600 mt-0.5">📞 <a href="tel:${c.phone.replace(/\s+/g,'')}" class="text-blue-600 font-semibold">${c.phone}</a></p>
+            <p class="text-[11px] text-slate-500 mt-1.5 border-t pt-1">${c.specs}</p>
+            <a href="https://2gis.kg/bishkek/search/${encodeURIComponent(c.name + ' ' + c.address)}" target="_blank" class="mt-2 inline-block text-xs font-semibold text-blue-600 hover:underline">Открыть маршрут в 2ГИС →</a>
+          </div>
+        `;
+
+        const marker = L.marker([c.lat, c.lng], { icon }).bindPopup(popupHtml);
+        markersLayer.addLayer(marker);
+
+        // Sidebar Card
+        const card = document.createElement('div');
+        card.className = 'bg-white p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer transition shadow-2xs';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${color}">${c.typeLabel}</span>
+            <span class="text-[11px] text-slate-400 font-medium">Бишкек</span>
+          </div>
+          <h4 class="font-bold text-sm text-[#0b2545] mt-1.5">${c.name}</h4>
+          <p class="text-xs text-slate-600 mt-1">📍 ${c.address}</p>
+          <p class="text-xs text-slate-500 mt-0.5">📞 ${c.phone}</p>
+        `;
+        card.onclick = () => {
+          map.setView([c.lat, c.lng], 16);
+          marker.openPopup();
+        };
+        listEl.appendChild(card);
+      });
+    }
+
+    // ==========================================
+    // 2. GUIDED MEDICAL CHATBOT & TRIAGE
+    // ==========================================
+    const SCENARIOS = {
+      headache: {
+        title: "Головная боль",
+        steps: [
+          {
+            q: "Понял вас. Уточните, пожалуйста: как давно началась головная боль и насколько она сильная по шкале от 1 до 10?",
+            options: ["Умеренная (3–5 баллов), с утра", "Сильная (6–7 баллов), периодическая", "Резкая невыносимая боль (9–10 баллов)"]
+          },
+          {
+            q: "Есть ли сопутствующие симптомы: тошнота, головокружение, температура, нарушение зрения, речи или слабость в руке/ноге?",
+            options: ["Нет, только головная боль и усталость", "Лёгкое головокружение и тошнота", "Есть нарушение речи / зрения / онемение"]
+          }
+        ],
+        buildRoadmap: (answers) => ({
+          reported: `Головная боль (${answers[0] || 'уточняется'}), сопутствующие проявления: ${answers[1] || 'нет'}.`,
+          urgency: "Плановое обращение в ближайшие 1–2 дня (при усилении симптомов — неотложно).",
+          specialist: "Невролог или Терапевт",
+          clinics: "NEOMED (ул. Орозбекова, 46), Юрфа (ул. Медерова, 133), Национальный госпиталь (ул. Тоголок Молдо, 2)",
+          prep: "Запишите время начала боли, показатели артериального давления и список принятых обезболивающих.",
+          nextStep: "Запишитесь на приём к неврологу и зафиксируйте назначения в планер Ariad.",
+          filterKeyword: "Невролог"
+        })
+      },
+      cold: {
+        title: "ОРВИ и симптомы простуды",
+        steps: [
+          {
+            q: "Когда появились первые симптомы и какая у вас сейчас температура тела?",
+            options: ["1–2 дня назад, температура до 37.8°C", "3–4 дня назад, температура 38.5°C+", "Температуры нет, но сильный насморк и боль в горле"]
+          },
+          {
+            q: "Есть ли выраженная одышка, затруднённое дыхание или сильная боль в грудной клетке?",
+            options: ["Нет, дыхание свободное", "Лёгкий кашель, дышать нормально", "Да, сильная одышка и нехватка воздуха"]
+          }
+        ],
+        buildRoadmap: (answers) => ({
+          reported: `Симптомы простуды/ОРВИ (${answers[0] || 'уточняется'}), дыхание: ${answers[1] || 'без одышки'}.`,
+          urgency: "Рекомендуется консультация врача в течение 24 часов.",
+          specialist: "Терапевт или Семейный врач (при боли в горле/ушах — ЛОР)",
+          clinics: "FamilyMed Clinic (ул. Ахунбаева, 95), Поликлиника 312 (ул. Исанова, 60), Элдик (бул. Молодой Гвардии, 2/1)",
+          prep: "Измерьте температуру перед визитом, подготовьте список хронических заболеваний и аллергий.",
+          nextStep: "Обратитесь к семейному врачу; при назначении анализов сохраните дату в планер.",
+          filterKeyword: "Семейная"
+        })
+      },
+      heart: {
+        title: "Сердце и сосуды",
+        steps: [
+          {
+            q: "Что именно вы чувствуете: перебои/учащённое сердцебиение, скачки давления или давящую боль в груди?",
+            options: ["Повышенное давление и головная боль", "Учащённое сердцебиение / перебои", "Сильная сжимающая боль или жжение за грудиной"]
+          },
+          {
+            q: "Есть ли при этом холодный пот, выраженная одышка, предобморочное состояние или боль, отдающая в левую руку/челюсть?",
+            options: ["Нет, состояние стабильное", "Небольшая слабость при нагрузке", "Да, сильная одышка / головокружение / боль отдаёт в руку"]
+          }
+        ],
+        buildRoadmap: (answers) => ({
+          reported: `Жалобы со стороны сердца/сосудов (${answers[0] || 'уточняется'}), состояние: ${answers[1] || 'стабильное'}.`,
+          urgency: "Приоритетное обращение к врачу в ближайшее время.",
+          specialist: "Кардиолог или Терапевт (Аритмолог по показаниям)",
+          clinics: "НЦ кардиологии и терапии им. Миррахимова (ул. Тоголок Молдо, 3), Vedanta Clinic (пр. Манаса, 34), ДОК Университи Госпиталь",
+          prep: "Ведите дневник артериального давления и пульса (утро/вечер), возьмите прошлые ЭКГ при наличии.",
+          nextStep: "Пройдите консультацию кардиолога и ЭКГ; добавьте контроль давления в планер.",
+          filterKeyword: "Кардиология"
+        })
+      }
+    };
+
+    let activeScenario = null;
+    let stepIndex = 0;
+    let userAnswers = [];
+    let lastFilterKeyword = "";
+
+    function switchChatMode(mode) {
+      const guided = document.getElementById('guided-chat-container');
+      const bp = document.getElementById('botpress-chat-container');
+      const btnG = document.getElementById('btn-mode-guided');
+      const btnB = document.getElementById('btn-mode-botpress');
+
+      if (mode === 'guided') {
+        guided.classList.remove('hidden');
+        bp.classList.add('hidden');
+        btnG.classList.add('bg-blue-600', 'text-white');
+        btnG.classList.remove('bg-white/10', 'text-sky-100');
+        btnB.classList.remove('bg-blue-600', 'text-white');
+        btnB.classList.add('bg-white/10', 'text-sky-100');
+      } else {
+        guided.classList.add('hidden');
+        bp.classList.remove('hidden');
+        btnB.classList.add('bg-blue-600', 'text-white');
+        btnB.classList.remove('bg-white/10', 'text-sky-100');
+        btnG.classList.remove('bg-blue-600', 'text-white');
+        btnG.classList.add('bg-white/10', 'text-sky-100');
+      }
+    }
+
+    function appendMessage(sender, htmlText, isEmergency = false) {
+      const box = document.getElementById('chat-messages');
+      const div = document.createElement('div');
+      if (sender === 'user') {
+        div.className = 'flex justify-end';
+        div.innerHTML = `<div class="bg-blue-600 text-white rounded-2xl rounded-tr-none px-4 py-3 text-sm max-w-[82%] shadow-xs">${htmlText}</div>`;
+      } else {
+        div.className = 'flex gap-3';
+        const styleClass = isEmergency
+          ? 'bg-rose-50 border-2 border-rose-500 text-rose-950'
+          : 'bg-white border border-slate-200 text-slate-700';
+        div.innerHTML = `
+          <div class="w-8 h-8 rounded-full ${isEmergency ? 'bg-rose-600' : 'bg-[#0b2545]'} text-white flex items-center justify-center text-xs font-bold shrink-0">A</div>
+          <div class="${styleClass} rounded-2xl rounded-tl-none p-4 shadow-xs max-w-[88%] text-sm leading-relaxed">${htmlText}</div>
+        `;
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function checkEmergencyKeywords(text) {
+      const t = text.toLowerCase();
+      const redFlags = [
+        'невыносимая боль', '9–10', 'нарушение речи', 'онемение',
+        'сильная одышка', 'нехватка воздуха', 'сжимающая боль',
+        'жжение за грудиной', 'отдаёт в руку', 'потеря сознания', 'обморок', 'паралич'
+      ];
+      return redFlags.some(flag => t.includes(flag));
+    }
+
+    function triggerEmergencyStop() {
+      document.getElementById('dynamic-options').classList.add('hidden');
+      appendMessage('bot', `
+        <p class="font-bold text-rose-700 text-base mb-1">🚨 Требуется срочная медицинская помощь</p>
+        <p class="mb-2">Описанные вами симптомы могут требовать немедленного осмотра врачом. Пожалуйста, не ждите и не занимайтесь самолечением.</p>
+        <div class="bg-white p-3 rounded-xl border border-rose-200 font-bold text-rose-800 text-sm">
+          Позвоните по номеру экстренной помощи в Кыргызстане: <span class="underline">103</span> или <span class="underline">112</span>
+        </div>
+        <p class="text-xs text-rose-700 mt-2">Постарайтесь сохранять спокойствие, сядьте или лягте в удобное положение и откройте входную дверь для бригады скорой помощи.</p>
+      `, true);
+    }
+
+    function startScenario(key) {
+      activeScenario = SCENARIOS[key];
+      stepIndex = 0;
+      userAnswers = [];
+      document.getElementById('quick-categories').classList.add('hidden');
+      appendMessage('user', activeScenario.title);
+      askNextStep();
+    }
+
+    function askNextStep() {
+      if (!activeScenario) return;
+      if (stepIndex < activeScenario.steps.length) {
+        const current = activeScenario.steps[stepIndex];
+        appendMessage('bot', current.q);
+        const optBox = document.getElementById('dynamic-options');
+        optBox.innerHTML = '';
+        optBox.classList.remove('hidden');
+        current.options.forEach(opt => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'text-xs font-medium bg-white hover:bg-blue-600 hover:text-white text-[#0b2545] border border-sky-200 px-3 py-1.5 rounded-full transition';
+          btn.textContent = opt;
+          btn.onclick = () => processAnswer(opt);
+          optBox.appendChild(btn);
+        });
+      } else {
+        finishTriage();
+      }
+    }
+
+    function processAnswer(text) {
+      appendMessage('user', text);
+      if (checkEmergencyKeywords(text)) {
+        triggerEmergencyStop();
+        return;
+      }
+      userAnswers.push(text);
+      stepIndex++;
+      setTimeout(askNextStep, 300);
+    }
+
+    function handleUserMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+
+      if (activeScenario) {
+        processAnswer(text);
+        return;
+      }
+
+      appendMessage('user', text);
+      if (checkEmergencyKeywords(text)) {
+        triggerEmergencyStop();
+        return;
+      }
+
+      const lower = text.toLowerCase();
+      if (lower.includes('голов') || lower.includes('мигрен') || lower.includes('виск')) {
+        activeScenario = SCENARIOS.headache;
+        stepIndex = 0; userAnswers = [text];
+        document.getElementById('quick-categories').classList.add('hidden');
+        setTimeout(askNextStep, 300);
+      } else if (lower.includes('сердц') || lower.includes('давлен') || lower.includes('пульс') || lower.includes('груд')) {
+        activeScenario = SCENARIOS.heart;
+        stepIndex = 0; userAnswers = [text];
+        document.getElementById('quick-categories').classList.add('hidden');
+        setTimeout(askNextStep, 300);
+      } else {
+        activeScenario = SCENARIOS.cold;
+        stepIndex = 0; userAnswers = [text];
+        document.getElementById('quick-categories').classList.add('hidden');
+        setTimeout(askNextStep, 300);
+      }
+    }
+
+    function finishTriage() {
+      document.getElementById('dynamic-options').classList.add('hidden');
+      const roadmap = activeScenario.buildRoadmap(userAnswers);
+      lastFilterKeyword = roadmap.filterKeyword;
+
+      appendMessage('bot', `
+        <p class="font-bold text-[#0b2545] mb-1">✅ Ваш персональный Patient Roadmap готов!</p>
+        <p>Рекомендуемый специалист: <strong>${roadmap.specialist}</strong>.</p>
+        <p class="text-xs text-slate-500 mt-1">Подробный маршрут появился ниже под окном чата. Нажмите кнопку, чтобы увидеть подходящие учреждения Бишкека на карте.</p>
+      `);
+
+      const rmCard = document.getElementById('roadmap-container');
+      const rmContent = document.getElementById('roadmap-content');
+      rmContent.innerHTML = `
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div class="text-xs font-bold text-slate-400 uppercase">1. Что вы сообщили</div>
+          <p class="text-slate-800 font-medium mt-1">${roadmap.reported}</p>
+        </div>
+        <div class="bg-amber-50/70 p-4 rounded-xl border border-amber-200">
+          <div class="text-xs font-bold text-amber-700 uppercase">2. Оценка срочности (не диагноз)</div>
+          <p class="text-slate-800 font-medium mt-1">${roadmap.urgency}</p>
+        </div>
+        <div class="bg-blue-50/70 p-4 rounded-xl border border-blue-200">
+          <div class="text-xs font-bold text-blue-700 uppercase">3. Рекомендуемый специалист</div>
+          <p class="text-[#0b2545] font-bold mt-1">${roadmap.specialist}</p>
+        </div>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div class="text-xs font-bold text-slate-400 uppercase">4. Клиники в Бишкеке</div>
+          <p class="text-slate-800 font-medium mt-1">${roadmap.clinics}</p>
+        </div>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div class="text-xs font-bold text-slate-400 uppercase">5. Что подготовить к приёму</div>
+          <p class="text-slate-800 font-medium mt-1">${roadmap.prep}</p>
+        </div>
+        <div class="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200">
+          <div class="text-xs font-bold text-emerald-700 uppercase">6. Следующий шаг</div>
+          <p class="text-slate-800 font-medium mt-1">${roadmap.nextStep}</p>
+        </div>
+      `;
+      rmCard.classList.remove('hidden');
+      rmCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function scrollToFilteredMap() {
+      const searchBox = document.getElementById('clinic-search');
+      searchBox.value = lastFilterKeyword;
+      setMapCategory('all');
+      document.getElementById('map-section').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function resetChat() {
+      activeScenario = null;
+      stepIndex = 0;
+      userAnswers = [];
+      document.getElementById('dynamic-options').classList.add('hidden');
+      document.getElementById('quick-categories').classList.remove('hidden');
+      document.getElementById('roadmap-container').classList.add('hidden');
+      document.getElementById('chat-messages').innerHTML = `
+        <div class="flex gap-3">
+          <div class="w-8 h-8 rounded-full bg-[#0b2545] text-white flex items-center justify-center text-xs font-bold shrink-0">A</div>
+          <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-4 shadow-xs max-w-[88%] text-sm text-slate-700 leading-relaxed">
+            <p class="font-semibold text-[#0b2545] mb-1">Здравствуйте! Я Ariad — ваш медицинский навигатор.</p>
+            <p>Я помогу вам сориентироваться, выбрать подходящего специалиста и найти медицинское учреждение в Бишкеке. Что вас беспокоит сегодня?</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 3. MEDICAL PLANNER (LOCALSTORAGE + UI)
+    // ==========================================
+    const DEFAULT_PRESCRIPTIONS = [
+      {
+        id: 'demo-1',
+        name: 'Магний',
+        time: 'Утро (08:00)',
+        instruction: 'После завтрака',
+        dosage: '1 табл',
+        expiry: '',
+        labDate: '',
+        completed: false
+      },
+      {
+        id: 'demo-2',
+        name: 'Железо ферритин',
+        time: 'Обед (13:00)',
+        instruction: 'После завтрака',
+        dosage: '2 раза в день',
+        expiry: '2026-10-23',
+        labDate: '2026-10-22',
+        completed: false
+      }
+    ];
+
+    function getPrescriptions() {
+      const saved = localStorage.getItem('ariad_prescriptions_v1');
+      if (!saved) {
+        localStorage.setItem('ariad_prescriptions_v1', JSON.stringify(DEFAULT_PRESCRIPTIONS));
+        return DEFAULT_PRESCRIPTIONS;
+      }
+      return JSON.parse(saved);
+    }
+
+    function renderPrescriptions() {
+      const items = getPrescriptions();
+      const list = document.getElementById('planner-cards-list');
+      document.getElementById('planner-stats').textContent = `${items.length} назначений`;
+      list.innerHTML = '';
+
+      if (items.length === 0) {
+        list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">Список назначений пуст. Добавьте назначение врача слева.</div>`;
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = `bg-white rounded-2xl p-5 sm:p-6 border ${item.completed ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200/90'} shadow-xs transition`;
+
+        const expiryText = item.expiry ? item.expiry : 'Не указан';
+        const labText = item.labDate ? item.labDate : 'Не требуется';
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h4 class="text-lg font-extrabold ${item.completed ? 'line-through text-slate-400' : 'text-[#0b2545]'}">${item.name}</h4>
+              <p class="text-xs text-slate-500 font-medium mt-1 flex items-center gap-1.5">
+                <span class="text-rose-500">📌</span> ${item.dosage || 'По назначению врача'}
+              </p>
+            </div>
+            <span class="text-xs font-semibold text-blue-700 bg-blue-50 px-3 py-1 rounded-full border border-blue-100 shrink-0">
+              ${item.time}
+            </span>
+          </div>
+
+          <div class="grid sm:grid-cols-3 gap-3 mt-4 pt-3 border-t border-slate-100 text-xs text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <span>⏰</span>
+              <span>Когда: <strong class="text-slate-800">${item.instruction}</strong></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span>🗓️</span>
+              <span>Срок годности: <strong class="text-slate-800">${expiryText}</strong></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span>🧪</span>
+              <span>Повторный анализ: <strong class="text-slate-800">${labText}</strong></span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 mt-5 pt-3 border-t border-slate-100">
+            <div class="flex items-center gap-2">
+              <button onclick="toggleCompletePrescription('${item.id}')" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-full border transition ${
+                item.completed
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-400'
+              }">
+                <span>${item.completed ? '✓ Принято' : '○ Отметить приём'}</span>
+              </button>
+              <button onclick="editPrescription('${item.id}')" class="text-xs font-medium text-slate-500 hover:text-blue-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition">
+                Изменить
+              </button>
+            </div>
+            <button onclick="deletePrescription('${item.id}')" class="text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 rounded-full transition">
+              Удалить
+            </button>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    function savePrescription(e) {
+      e.preventDefault();
+      const items = getPrescriptions();
+      const editId = document.getElementById('edit-id').value;
+      const newObj = {
+        id: editId || 'med-' + Date.now(),
+        name: document.getElementById('med-name').value.trim(),
+        time: document.getElementById('med-time').value,
+        instruction: document.getElementById('med-instruction').value,
+        dosage: document.getElementById('med-dosage').value.trim(),
+        expiry: document.getElementById('med-expiry').value,
+        labDate: document.getElementById('med-lab-date').value,
+        completed: false
+      };
+
+      if (editId) {
+        const idx = items.findIndex(x => x.id === editId);
+        if (idx !== -1) {
+          newObj.completed = items[idx].completed;
+          items[idx] = newObj;
+        }
+      } else {
+        items.unshift(newObj);
+      }
+
+      localStorage.setItem('ariad_prescriptions_v1', JSON.stringify(items));
+      cancelEditPrescription();
+      renderPrescriptions();
+    }
+
+    function editPrescription(id) {
+      const item = getPrescriptions().find(x => x.id === id);
+      if (!item) return;
+      document.getElementById('edit-id').value = item.id;
+      document.getElementById('med-name').value = item.name;
+      document.getElementById('med-time').value = item.time;
+      document.getElementById('med-instruction').value = item.instruction;
+      document.getElementById('med-dosage').value = item.dosage;
+      document.getElementById('med-expiry').value = item.expiry;
+      document.getElementById('med-lab-date').value = item.labDate;
+      document.getElementById('planner-form-title').textContent = 'Редактировать назначение';
+      document.getElementById('cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('planner-section').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function cancelEditPrescription() {
+      document.getElementById('planner-form').reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('planner-form-title').textContent = 'Добавить назначение';
+      document.getElementById('cancel-edit-btn').classList.add('hidden');
+    }
+
+    function toggleCompletePrescription(id) {
+      const items = getPrescriptions().map(x => x.id === id ? { ...x, completed: !x.completed } : x);
+      localStorage.setItem('ariad_prescriptions_v1', JSON.stringify(items));
+      renderPrescriptions();
+    }
+
+    function deletePrescription(id) {
+      const items = getPrescriptions().filter(x => x.id !== id);
+      localStorage.setItem('ariad_prescriptions_v1', JSON.stringify(items));
+      renderPrescriptions();
+    }
+
+    function requestNotificationPermission() {
+      if (!('Notification' in window)) {
+        alert('Ваш браузер не поддерживает уведомления.');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        const btn = document.getElementById('notif-btn');
+        if (perm === 'granted') {
+          btn.textContent = '✅ Напоминания включены (при открытой вкладке)';
+          new Notification('Ariad — Медицинский планер', {
+            body: 'Напоминания о приёме лекарств и анализах активированы!'
+          });
+        } else {
+          alert('Разрешение на уведомления отклонено в настройках браузера.');
+        }
+      });
+    }
+
+    // ==========================================
+    // 4. FAQ ACCORDION
+    // ==========================================
+    const FAQ_ITEMS = [
+      { q: "1. Что такое Ariad?", a: "Ariad — это медицинский навигатор для жителей Бишкека, который помогает определить нужного специалиста, найти клинику или больницу на карте города и организовать назначения врача." },
+      { q: "2. Может ли Ariad поставить диагноз?", a: "Нет. Ariad не ставит диагнозы, не назначает препараты и не заменяет консультацию врача. Мы помогаем сориентироваться в симптомах и подготовиться к приёму." },
+      { q: "3. Как работает медицинский чатбот?", a: "Чатбот задаёт пошаговые уточняющие вопросы по вашим жалобам, проверяет наличие опасных симптомов и формирует персональный Patient Roadmap." },
+      { q: "4. Какие медицинские направления доступны в MVP?", a: "Сейчас доступны три основных направления: головная боль, ОРВИ и симптомы простуды, а также сердце и сосуды." },
+      { q: "5. Как найти государственную больницу или центр?", a: "В разделе «Карта клиник» выберите фильтр «Гос. больницы и стационары» (красные маркеры) или «Спец. центры и поликлиники» (зелёные маркеры)." },
+      { q: "6. Чем отличаются частные и государственные клиники на карте?", a: "На карте они разделены по цветам маркеров: синие — частные клиники, красные — государственные больницы, зелёные — национальные и специализированные центры, фиолетовые — лаборатории." },
+      { q: "7. Что делать, если появились опасные симптомы?", a: "При сильной боли или давлении в груди, выраженной одышке, внезапной слабости или нарушении речи немедленно звоните в скорую помощь по номеру 103 или 112." },
+      { q: "8. Как работают напоминания в планере?", a: "Нажмите «Включить напоминания» в разделе «Мой медицинский планер». Пока вкладка открыта в браузере, система напомнит о времени приёма. Все данные сохраняются локально на вашем устройстве." }
+    ];
+
+    function renderFAQ() {
+      const container = document.getElementById('faq-accordion');
+      FAQ_ITEMS.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/40';
+        div.innerHTML = `
+          <button onclick="toggleFAQ(${idx})" class="w-full text-left px-5 py-4 font-bold text-sm text-[#0b2545] flex items-center justify-between gap-4 hover:bg-slate-50 transition">
+            <span>${item.q}</span>
+            <span id="faq-icon-${idx}" class="text-blue-600 text-lg font-bold transition-transform">+</span>
+          </button>
+          <div id="faq-ans-${idx}" class="hidden px-5 pb-4 text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3 bg-white">
+            ${item.a}
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function toggleFAQ(idx) {
+      const ans = document.getElementById(`faq-ans-${idx}`);
+      const icon = document.getElementById(`faq-icon-${idx}`);
+      ans.classList.toggle('hidden');
+      icon.textContent = ans.classList.contains('hidden') ? '+' : '−';
+    }
+
+    // ==========================================
+    // 5. REVIEWS SECTION
+    // ==========================================
+    const DEFAULT_REVIEWS = [
+      { author: "Алина К. (Пример отзыва)", rating: 5, text: "Очень удобно, что сразу видно и государственные центры на Тоголок Молдо, и частные клиники рядом с домом. Планер помогает не забывать пить витамины." },
+      { author: "Тимур М. (Пример отзыва)", rating: 5, text: "Понравился маршрут пациента после опроса — сразу понятно, к какому врачу идти и что подготовить к визиту." },
+      { author: "Жибек С. (Пример отзыва)", rating: 4, text: "Понятный интерфейс без лишней воды. Удобно отслеживать сроки годности лекарств и дату повторных анализов." }
+    ];
+
+    function getReviews() {
+      const saved = localStorage.getItem('ariad_reviews_v1');
+      if (!saved) {
+        localStorage.setItem('ariad_reviews_v1', JSON.stringify(DEFAULT_REVIEWS));
+        return DEFAULT_REVIEWS;
+      }
+      return JSON.parse(saved);
+    }
+
+    function renderReviews() {
+      const reviews = getReviews();
+      const grid = document.getElementById('reviews-grid');
+      grid.innerHTML = '';
+      reviews.forEach(r => {
+        const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
+        const card = document.createElement('div');
+        card.className = 'bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs flex flex-col justify-between';
+        card.innerHTML = `
+          <div>
+            <div class="text-amber-400 text-sm mb-2">${stars}</div>
+            <p class="text-sm text-slate-700 leading-relaxed">«${r.text}»</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-[#0b2545]">
+            ${r.author}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function toggleReviewModal() {
+      document.getElementById('review-form-box').classList.toggle('hidden');
+    }
+
+    function submitReview(e) {
+      e.preventDefault();
+      const author = document.getElementById('rev-author').value.trim();
+      const rating = parseInt(document.getElementById('rev-rating').value, 10);
+      const text = document.getElementById('rev-text').value.trim();
+      const reviews = getReviews();
+      reviews.unshift({ author, rating, text });
+      localStorage.setItem('ariad_reviews_v1', JSON.stringify(reviews));
+      e.target.reset();
+      toggleReviewModal();
+      renderReviews();
+    }
+
+    // INIT ON LOAD
+    window.addEventListener('DOMContentLoaded', () => {
+      initMap();
+      renderPrescriptions();
+      renderFAQ();
+      renderReviews();
+    });
+  </script>
+
+  <!-- QR CODE GENERATOR MODAL -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative">
+      <button onclick="document.getElementById('qr-modal').classList.add('hidden')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
+      <div class="flex items-center gap-2.5 mb-3">
+        <div class="w-8 h-8 rounded-lg bg-[#0b2545] text-cyan-300 flex items-center justify-center font-bold text-sm">A</div>
+        <h3 class="text-lg font-extrabold text-[#0b2545]">QR-код сайта Ariad</h3>
+      </div>
+      <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+        Чтобы открыть локальный файл <code>index.html</code> на телефоне по QR-коду, загрузите его бесплатно на <b>app.netlify.com/drop</b> (занимает 10 секунд) и вставьте полученную ссылку ниже:
+      </p>
+      <div class="flex gap-2 mb-4">
+        <input type="text" id="qr-url-input" value="https://cdn.botpress.cloud/webchat/v5.0/shareable.html?configUrl=https://files.bpcontent.cloud/2026/11/03/16/20261103162232-J1PLAN7A.json" class="flex-1 text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-blue-600" placeholder="Вставьте ссылку на сайт..." />
+        <button onclick="updateDynamicQR()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">Обновить</button>
+      </div>
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex flex-col items-center">
+        <img id="dynamic-qr-img" src="" alt="QR Code Ariad" class="w-48 h-48 rounded-xl border-2 border-[#00b4d8] p-2 bg-white shadow-xs" />
+        <span class="text-xs font-bold text-[#0b2545] mt-3">ARIAD — Medical Navigator</span>
+        <span class="text-[11px] text-sky-600">@ariad.med</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    function updateDynamicQR() {
+      const url = encodeURIComponent(document.getElementById('qr-url-input').value.trim());
+      document.getElementById('dynamic-qr-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&color=0b2545&data=${url}`;
+    }
+    window.addEventListener('DOMContentLoaded', updateDynamicQR);
+  </script>
+
+</body>
+</html>
